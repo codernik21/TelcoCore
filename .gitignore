@@ -482,3 +482,21 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+
+# ============================================
+# Infrastructure & Security (Custom Additions)
+# ============================================
+
+# AWS Private Keys (NEVER COMMIT THESE)
+*.pem
+
+# Terraform local state and binaries
+.terraform/
+*.tfstate
+*.tfstate.backup
+.terraform.lock.hcl
+
+# App secrets (Double check these aren't staged)
+appsettings.Development.json
+secrets.json
