@@ -500,3 +500,9 @@ $RECYCLE.BIN/
 # App secrets (Double check these aren't staged)
 appsettings.Development.json
 secrets.json
+
+
+
+# Terraform variable files (may contain secrets)
+*.tfvars
+*.tfvars.json
