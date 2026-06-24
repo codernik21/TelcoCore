@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.SQS" Version="4.0.3.8" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.*">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -22,6 +23,11 @@
     <ProjectReference Include="..\Telco.Subscriber.Core\Telco.Subscriber.Core.csproj" />
     <ProjectReference Include="..\Telco.Subscriber.Application\Telco.Subscriber.Application.csproj" />
     <ProjectReference Include="..\Telco.Subscriber.Infrastructure\Telco.Subscriber.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Controllers\" />
+    <Folder Include="Services\" />
   </ItemGroup>
 
 </Project>
