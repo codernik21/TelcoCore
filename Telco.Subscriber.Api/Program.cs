@@ -1,25 +1,26 @@
-using Microsoft.EntityFrameworkCore;
-using Telco.Subscriber.Api;
-using Telco.Subscriber.Infrastructure.Persistence; // Ensure this matches your namespace
+using Telco.Subscriber.Infrastructure.Persistence;
+using Telco.Subscriber.Core.Repositories;
+using Telco.Subscriber.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Add Services (DI Container)
+// 1. Add Services
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// 2. Register the Database Context
-// Principal Move: Use the connection string from appsettings.Development.json
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// 2. Register Dapper connection string
+var connectionString = builder.Configuration.GetConnectionString("TelcoCoreDb")
+    ?? throw new InvalidOperationException("Connection string 'TelcoCoreDb connection' not found.");
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseNpgsql(connectionString, 
-        b => b.MigrationsAssembly("Telco.Subscriber.Infrastructure"))); 
+// 3. Register AuditLogRepository (Dapper - no DbContext needed)
+builder.Services.AddScoped<IAuditLogRepository>(sp =>
+    new AuditLogRepository(connectionString));
 
 var app = builder.Build();
+builder.Services.AddHostedService<EdrPollerService>();
 
-// 3. Middleware Pipeline
+// 4. Middleware Pipeline
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

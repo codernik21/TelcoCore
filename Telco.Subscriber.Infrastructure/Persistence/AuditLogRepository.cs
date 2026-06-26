@@ -1,5 +1,4 @@
 ﻿using Dapper;
-using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Telco.Subscriber.Core.Entities;
 using Telco.Subscriber.Core.Repositories;
@@ -10,11 +9,10 @@ namespace Telco.Subscriber.Infrastructure.Persistence
     {
         private readonly string _connectionString;
 
-        public AuditLogRepository(IConfiguration configuration)
+        public AuditLogRepository(string connectionString)
         {
-            _connectionString = configuration.GetConnectionString("TelcoCoreDb")
-                ?? throw new InvalidOperationException(
-                    "Connection string 'TelcoCoreDb' is not configured.");
+            _connectionString = connectionString
+                ?? throw new ArgumentNullException(nameof(connectionString));
         }
 
         public async Task InsertAsync(EdrAuditLog log, CancellationToken ct = default)
