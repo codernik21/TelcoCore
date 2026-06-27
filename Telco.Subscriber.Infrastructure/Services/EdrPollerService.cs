@@ -67,7 +67,8 @@ namespace Telco.Subscriber.Infrastructure.Services
 
             // 1. Fetch unprocessed EDRs
             const string fetchSql = """
-                SELECT id, msisdn, event_type, event_timestamp, usage_mb, duration_seconds
+                SELECT id, subscriber_id, event_type, event_timestamp, 
+                       data_volume_bytes, duration_seconds
                 FROM edr_staging_records
                 WHERE is_processed = false
                 ORDER BY event_timestamp ASC
@@ -103,7 +104,7 @@ namespace Telco.Subscriber.Infrastructure.Services
                     EdrId = edr.Id,
                     DownstreamSystem = system,
                     Action = "FAN_OUT",
-                    Status = "DELIVERED",
+                    Status = "SUCCESS",
                     CreatedAt = DateTimeOffset.UtcNow
                 };
 
@@ -155,14 +156,6 @@ namespace Telco.Subscriber.Infrastructure.Services
                 cancellationToken: ct));
         }
     }
-
-    // Internal staging record — not a Core entity, lives in Infrastructure
-    internal sealed record EdrStagingRecord(
-        Guid Id,
-        string Msisdn,
-        string EventType,
-        DateTimeOffset EventTimestamp,
-        decimal UsageMb,
-        int DurationSeconds
-    );
+     
+   
 }

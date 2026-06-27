@@ -14,12 +14,13 @@ var connectionString = builder.Configuration.GetConnectionString("TelcoCoreDb")
     ?? throw new InvalidOperationException("Connection string 'TelcoCoreDb connection' not found.");
 
 // 3. Register AuditLogRepository (Dapper - no DbContext needed)
-builder.Services.AddScoped<IAuditLogRepository>(sp =>
+builder.Services.AddSingleton<IAuditLogRepository>(sp =>
     new AuditLogRepository(connectionString));
 
-var app = builder.Build();
+
 builder.Services.AddHostedService<EdrPollerService>();
 
+var app = builder.Build();
 // 4. Middleware Pipeline
 if (app.Environment.IsDevelopment())
 {
