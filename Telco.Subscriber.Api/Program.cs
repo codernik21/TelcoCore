@@ -21,7 +21,7 @@ builder.Services.AddSingleton<IAuditLogRepository>(sp =>
 builder.Services.AddHostedService<EdrPollerService>();
 
 var app = builder.Build();
-// 4. Middleware Pipeline
+// 4. Middleware Pipeline+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

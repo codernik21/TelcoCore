@@ -1,0 +1,40 @@
+
+services:
+  localstack:
+    image: localstack/localstack:3.4
+    container_name: telcocore-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=sqs
+      - DEFAULT_REGION=us-east-1
+      - DEBUG=1
+    volumes:
+      - localstack_data:/var/lib/localstack
+    networks:
+      - telcocore-net
+
+  edrpoller:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: telcocore-edrpoller
+     depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - AWS_REGION=us-east-1D
+      - SQS_QUEUE_URL=http://localstack:4566/000000000000/{queue-name}
+      - ConnectionStrings__TelcoCoreDb=Host=host.docker.internal;Port=5432;Database=telcocore_dev;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+
+    networks:
+      - telcocore-net
+
+volumes:
+  localstack_data:
+
+networks:
+  telcocore-net:
+    driver: bridge
