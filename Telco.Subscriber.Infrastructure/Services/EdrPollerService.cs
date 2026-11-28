@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using Telco.Subscriber.Core.Entities;
 using Telco.Subscriber.Core.Repositories;
+using Telco.Subscriber.Core.Messaging;
 
 namespace Telco.Subscriber.Infrastructure.Services
 {
@@ -12,9 +13,8 @@ namespace Telco.Subscriber.Infrastructure.Services
     {
         private readonly ILogger<EdrPollerService> _logger;
         private readonly IAuditLogRepository _auditLogRepository;
+        private readonly IEdrPublisher _edrPublisher;
         private readonly string _connectionString;
-        private readonly bool _sqsEnabled;
-        private readonly string _sqsQueueUrl;
         private readonly TimeSpan _interval;
 
         private static readonly string[] DownstreamSystems =
@@ -23,17 +23,16 @@ namespace Telco.Subscriber.Infrastructure.Services
         public EdrPollerService(
             ILogger<EdrPollerService> logger,
             IAuditLogRepository auditLogRepository,
+            IEdrPublisher edrPublisher,
             IConfiguration configuration)
         {
             _logger = logger;
             _auditLogRepository = auditLogRepository;
+            _edrPublisher = edrPublisher;
 
             _connectionString = configuration.GetConnectionString("TelcoCoreDb")
                 ?? throw new InvalidOperationException(
                     "Connection string 'TelcoCoreDb' not found.");
-
-            _sqsEnabled = configuration.GetValue<bool>("Aws:SqsEnabled");
-            _sqsQueueUrl = configuration.GetValue<string>("Aws:SqsQueueUrl") ?? string.Empty;
 
             var intervalSeconds = configuration.GetValue<int>("EdrPoller:IntervalSeconds", 5);
             _interval = TimeSpan.FromSeconds(intervalSeconds);
@@ -65,12 +64,14 @@ namespace Telco.Subscriber.Infrastructure.Services
         {
             await using var conn = new NpgsqlConnection(_connectionString);
 
-            // 1. Fetch unprocessed EDRs
             const string fetchSql = """
                 SELECT id, subscriber_id, event_type, event_timestamp, 
                        data_volume_bytes, duration_seconds
                 FROM edr_staging_records
-                WHERE is_processed = false
+                WHERE dcbs_delivered = false 
+                   OR fraud_delivered = false 
+                   OR crm_delivered = false 
+                   OR analytics_delivered = false
                 ORDER BY event_timestamp ASC
                 LIMIT 100
                 """;
@@ -93,10 +94,18 @@ namespace Telco.Subscriber.Infrastructure.Services
         }
 
         private async Task ProcessEdrAsync(
-            EdrStagingRecord edr,
-            NpgsqlConnection conn,
-            CancellationToken ct)
+       EdrStagingRecord edr,
+       NpgsqlConnection conn,
+       CancellationToken ct)
         {
+            var columnMap = new Dictionary<string, string>
+            {
+                ["DCBS"] = "dcbs_delivered",
+                ["FraudDetection"] = "fraud_delivered",
+                ["CRM"] = "crm_delivered",
+                ["Analytics"] = "analytics_delivered"
+            };
+
             foreach (var system in DownstreamSystems)
             {
                 var auditLog = new EdrAuditLog
@@ -107,19 +116,16 @@ namespace Telco.Subscriber.Infrastructure.Services
                     Status = "SUCCESS",
                     CreatedAt = DateTimeOffset.UtcNow
                 };
-
                 try
                 {
-                    if (_sqsEnabled)
-                    {
-                        // SQS publish will go here — guarded for local dev
-                        _logger.LogInformation(
-                            "SQS publish placeholder: EDR {EdrId} → {System}",
-                            edr.Id, system);
-                    }
+                    await _edrPublisher.PublishAsync(edr, system, ct);
+
+                    // NEW: mark this specific system's delivery flag
+                    await conn.ExecuteAsync(new CommandDefinition(
+                        $"UPDATE edr_staging_records SET {columnMap[system]} = true WHERE id = @Id",
+                        new { edr.Id }, cancellationToken: ct));
 
                     await _auditLogRepository.InsertAsync(auditLog, ct);
-
                     _logger.LogInformation(
                         "Audit logged: EDR {EdrId} → {System} → {Status}",
                         edr.Id, system, auditLog.Status);
@@ -129,8 +135,6 @@ namespace Telco.Subscriber.Infrastructure.Services
                     _logger.LogError(ex,
                         "Failed to process EDR {EdrId} for system {System}.",
                         edr.Id, system);
-
-                    // Log failure audit entry
                     var failLog = new EdrAuditLog
                     {
                         EdrId = edr.Id,
@@ -140,22 +144,10 @@ namespace Telco.Subscriber.Infrastructure.Services
                         ErrorMessage = ex.Message,
                         CreatedAt = DateTimeOffset.UtcNow
                     };
-
                     await _auditLogRepository.InsertAsync(failLog, ct);
                 }
             }
-
-            // 2. Mark EDR as processed
-            const string updateSql = """
-                UPDATE edr_staging_records
-                SET is_processed = true
-                WHERE id = @Id
-                """;
-
-            await conn.ExecuteAsync(new CommandDefinition(updateSql, new { edr.Id },
-                cancellationToken: ct));
+          
         }
     }
-     
-   
 }

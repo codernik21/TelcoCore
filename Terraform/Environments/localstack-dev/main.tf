@@ -19,7 +19,7 @@ resource "aws_sqs_queue" "dlq" {
 resource "aws_sqs_queue" "main" {
   for_each = var.queue_config
 
-  name                       = "telcocore-${each.key}-queue-${var.environment}"
+  name                       = "telcocore-${each.key}"
   visibility_timeout_seconds = var.visibility_timeout_seconds
   message_retention_seconds  = var.message_retention_seconds
 

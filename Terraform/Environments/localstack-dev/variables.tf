@@ -11,7 +11,7 @@ variable "queue_config" {
   }))
   default = {
     dcbs           = { max_receive_count = 5 }
-    frauddetection = { max_receive_count = 3 }
+    fraud     	   = { max_receive_count = 3 }
     crm            = { max_receive_count = 5 }
     analytics      = { max_receive_count = 10 }
   }
