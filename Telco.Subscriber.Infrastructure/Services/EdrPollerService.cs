@@ -120,7 +120,6 @@ namespace Telco.Subscriber.Infrastructure.Services
                 {
                     await _edrPublisher.PublishAsync(edr, system, ct);
 
-                    // NEW: mark this specific system's delivery flag
                     await conn.ExecuteAsync(new CommandDefinition(
                         $"UPDATE edr_staging_records SET {columnMap[system]} = true WHERE id = @Id",
                         new { edr.Id }, cancellationToken: ct));
