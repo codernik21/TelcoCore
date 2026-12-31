@@ -1,0 +1,2 @@
+# Trace and failure triage
+Check the EDR ID in the operations audit API. Inspect Serilog structured logs and OpenTelemetry traces around poll, publish and consume spans. Identify the destination system and whether failures occurred before or after broker acknowledgement. Check availability and configuration of PostgreSQL, SQS and Kafka. Use trace IDs for correlation, not subscriber identifiers. Escalate repeated failures with non-sensitive identifiers and timestamps. Never expose customer data, tokens or credentials in diagnostics.

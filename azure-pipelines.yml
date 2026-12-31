@@ -1,0 +1,77 @@
+trigger:
+  branches:
+    include: [main, feature/*]
+pr:
+  branches:
+    include: [main]
+
+parameters:
+- name: deployDemo
+  displayName: Deploy to configured self-hosted demo environment
+  type: boolean
+  default: false
+
+stages:
+- stage: Build
+  jobs:
+  - job: BuildAndTest
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+    - task: UseDotNet@2
+      inputs:
+        packageType: sdk
+        version: 8.0.x
+    - script: |
+        set -euo pipefail
+        dotnet restore TelcoCore.sln
+        dotnet restore TelcoCore.Tests/TelcoCore.Tests.csproj
+        dotnet build TelcoCore.sln -c Release --no-restore
+        dotnet test TelcoCore.Tests/TelcoCore.Tests.csproj -c Release --no-restore --logger trx --results-directory "$(Agent.TempDirectory)/TestResults"
+      displayName: Restore, build and test
+    - task: PublishTestResults@2
+      condition: succeededOrFailed()
+      inputs:
+        testResultsFormat: VSTest
+        testResultsFiles: '$(Agent.TempDirectory)/TestResults/*.trx'
+        failTaskOnFailedTests: true
+    - script: |
+        set -euo pipefail
+        docker build -t telcocore:$(Build.BuildId) .
+        mkdir -p "$(Build.ArtifactStagingDirectory)"
+        docker save telcocore:$(Build.BuildId) -o "$(Build.ArtifactStagingDirectory)/telcocore.tar"
+      displayName: Build immutable container artifact
+    - publish: $(Build.ArtifactStagingDirectory)
+      artifact: telcocore
+
+- stage: DeployDemo
+  dependsOn: Build
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ${{ eq(parameters.deployDemo, true) }})
+  jobs:
+  - deployment: Deploy
+    environment: telcocore-demo
+    pool:
+      name: TelcoCore-Dev
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: telcocore
+          - bash: |
+              set -euo pipefail
+              test -r "${TELCOCORE_ENV_FILE}"
+              docker load -i "$(Pipeline.Workspace)/telcocore/telcocore.tar"
+              docker rm -f telcocore-demo-api 2>/dev/null || true
+              docker run -d --restart unless-stopped --name telcocore-demo-api \
+                --env-file "${TELCOCORE_ENV_FILE}" -e ASPNETCORE_HTTP_PORTS=8080 \
+                -p 127.0.0.1:5080:8080 telcocore:$(Build.BuildId)
+              for i in $(seq 1 30); do
+                if curl -fsS http://127.0.0.1:5080/health/live; then exit 0; fi
+                sleep 2
+              done
+              echo "Liveness failed; inspect the agent locally."
+              exit 1
+            displayName: Deploy container and smoke-check liveness
+            env:
+              TELCOCORE_ENV_FILE: $(TelcoCoreEnvFile)

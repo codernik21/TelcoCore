@@ -1,4 +1,5 @@
-﻿using Amazon.SQS;
+using Amazon.SQS;
+using Telco.Subscriber.Core.Diagnostics;
 using Amazon.SQS.Model;
 using Dapper;
 using Microsoft.Extensions.Hosting;
@@ -66,7 +67,8 @@ namespace Telco.Subscriber.Infrastructure.Services
             {
                 QueueUrl = queueUrl,
                 MaxNumberOfMessages = 10,
-                WaitTimeSeconds = 2
+                WaitTimeSeconds = 2,
+                MessageAttributeNames = new List<string> { "traceparent", "tracestate" }
             }, ct);
 
             if (receiveResponse?.Messages is null || receiveResponse.Messages.Count == 0)
@@ -86,6 +88,10 @@ namespace Telco.Subscriber.Infrastructure.Services
 
         private async Task ProcessMessageAsync(Message message, string queueUrl, CancellationToken ct)
         {
+            string? ReadAttribute(string name) => message.MessageAttributes != null &&
+                message.MessageAttributes.TryGetValue(name, out var value) ? value.StringValue : null;
+            using var activity = TelcoTelemetry.StartConsumer("sqs.edr.consume", ReadAttribute("traceparent"), ReadAttribute("tracestate"));
+            activity?.SetTag("messaging.destination.name", _queueName);
             Guid edrId;
             try
             {
@@ -100,6 +106,7 @@ namespace Telco.Subscriber.Infrastructure.Services
                 return; // don't delete — let redrive policy handle poison messages
             }
 
+            activity?.SetTag("edr.id", edrId.ToString());
             await using var conn = new NpgsqlConnection(_connectionString);
 
             const string dedupSql = """

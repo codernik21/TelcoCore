@@ -1,4 +1,5 @@
-﻿using Dapper;
+using Dapper;
+using Telco.Subscriber.Core.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -65,8 +66,10 @@ namespace Telco.Subscriber.Infrastructure.Services
             await using var conn = new NpgsqlConnection(_connectionString);
 
             const string fetchSql = """
-                SELECT id, subscriber_id, event_type, event_timestamp, 
-                       data_volume_bytes, duration_seconds
+                SELECT id, subscriber_id AS SubscriberId, event_type AS EventType, event_timestamp AS EventTimestamp,
+                       data_volume_bytes AS DataVolumeBytes, duration_seconds AS DurationSeconds,
+                       dcbs_delivered AS DcbsDelivered, fraud_delivered AS FraudDelivered,
+                       crm_delivered AS CrmDelivered, analytics_delivered AS AnalyticsDelivered
                 FROM edr_staging_records
                 WHERE dcbs_delivered = false 
                    OR fraud_delivered = false 
@@ -106,8 +109,11 @@ namespace Telco.Subscriber.Infrastructure.Services
                 ["Analytics"] = "analytics_delivered"
             };
 
+            using var activity = TelcoTelemetry.Source.StartActivity("edr.fanout");
+            activity?.SetTag("edr.id", edr.Id.ToString());
             foreach (var system in DownstreamSystems)
             {
+                if (edr.IsDelivered(system)) continue;
                 var auditLog = new EdrAuditLog
                 {
                     EdrId = edr.Id,
@@ -125,11 +131,13 @@ namespace Telco.Subscriber.Infrastructure.Services
                         new { edr.Id }, cancellationToken: ct));
 
                     await _auditLogRepository.InsertAsync(auditLog, ct);
+                    TelcoTelemetry.Deliveries.Add(1, new KeyValuePair<string, object?>("system", system),
+                        new KeyValuePair<string, object?>("status", "success"));
                     _logger.LogInformation(
                         "Audit logged: EDR {EdrId} → {System} → {Status}",
                         edr.Id, system, auditLog.Status);
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
                     _logger.LogError(ex,
                         "Failed to process EDR {EdrId} for system {System}.",
@@ -144,6 +152,8 @@ namespace Telco.Subscriber.Infrastructure.Services
                         CreatedAt = DateTimeOffset.UtcNow
                     };
                     await _auditLogRepository.InsertAsync(failLog, ct);
+                    TelcoTelemetry.Deliveries.Add(1, new KeyValuePair<string, object?>("system", system),
+                        new KeyValuePair<string, object?>("status", "failed"));
                 }
             }
           

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -14,5 +14,18 @@ namespace Telco.Subscriber.Core.Entities
         public DateTimeOffset EventTimestamp { get; init; }
         public long DataVolumeBytes { get; init; }
         public int DurationSeconds { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore] public bool DcbsDelivered { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore] public bool FraudDelivered { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore] public bool CrmDelivered { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore] public bool AnalyticsDelivered { get; init; }
+
+        public bool IsDelivered(string system) => system switch
+        {
+            "DCBS" => DcbsDelivered,
+            "FraudDetection" => FraudDelivered,
+            "CRM" => CrmDelivered,
+            "Analytics" => AnalyticsDelivered,
+            _ => throw new ArgumentOutOfRangeException(nameof(system))
+        };
     }
 }
