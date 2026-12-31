@@ -5,3 +5,7 @@
 *.user
 .github/
 Terraform/
+.env*
+**/secrets.json
+**/appsettings.Development.json
+**/*.pem

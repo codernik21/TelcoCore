@@ -1,4 +1,6 @@
-﻿using System;
+using System;
+using System.Diagnostics;
+using Telco.Subscriber.Core.Diagnostics;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -39,12 +41,24 @@ namespace Telco.Subscriber.Infrastructure.Messaging
 
             var payload = JsonSerializer.Serialize(edr);
 
+            using var activity = TelcoTelemetry.Source.StartActivity("sqs.edr.publish", ActivityKind.Producer);
+            activity?.SetTag("messaging.destination.name", queueName);
+            activity?.SetTag("edr.id", edr.Id.ToString());
             var request = new SendMessageRequest
             {
                 QueueUrl = urlResponse.QueueUrl,
                 MessageBody = payload
             };
 
+            if (activity?.Id is { } parent)
+            {
+                request.MessageAttributes = new Dictionary<string, MessageAttributeValue>
+                {
+                    ["traceparent"] = new() { DataType = "String", StringValue = parent }
+                };
+                if (activity.TraceStateString is { } state)
+                    request.MessageAttributes["tracestate"] = new() { DataType = "String", StringValue = state };
+            }
             var response = await _sqsClient.SendMessageAsync(request, ct);
 
             _logger.LogInformation(

@@ -1,0 +1,2 @@
+# SQS delivery and retry
+A delivery flag is set only after the destination queue accepts a message. Check the EDR audit status and downstream system. A successful enqueue does not prove business fulfillment. Repeated parse failures reach a dead-letter queue after the redrive limit. Inspect the message schema in an approved tool before redrive. A consumer deduplicates by EDR ID and downstream system; never manually reset a delivery flag without approval.

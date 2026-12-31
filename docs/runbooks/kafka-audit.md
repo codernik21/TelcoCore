@@ -1,0 +1,2 @@
+# Kafka audit event stream
+The PostgreSQL audit relay publishes audit event IDs, EDR IDs, downstream systems, timestamps and statuses to the delivery-audit topic. It marks an audit row published only after Kafka acknowledges it. Broker outages leave pending rows available for retry. Check broker health, topic availability, consumer lag and the pending audit count. The consumer commits its offset after an idempotent PostgreSQL insert. An invalid message is quarantined by topic, partition and offset without retaining its raw payload. At-least-once delivery permits duplicates.
